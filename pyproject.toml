@@ -1,0 +1,23 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jasp-data-demo"
+version = "0.1.0"
+description = "Example NEO JASP Python module demonstrating 0-input dataset generation, 1-input column/dataset outputs, and 2-input named-slot dataset joins."
+requires-python = ">=3.12"
+dependencies = [
+    "jasp-sdk",
+    "numpy>=2.0",
+    "polars>=1.15",
+]
+
+[project.entry-points."jasp.modules"]
+jasp_data_demo = "jasp_data_demo:MODULE"
+
+[project.urls]
+Repository = "https://github.com/RensDofferhoff/jasp-data-demo"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jasp_data_demo"]

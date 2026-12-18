@@ -1,0 +1,20 @@
+{
+  "manifest_version": 1,
+  "name": "jaspDataDemoNeo",
+  "title": "Data Lab (NEO)",
+  "version": "0.1.0",
+  "runtime": "python",
+  "package": "jasp_data_demo",
+  "protocol_version": 1,
+  "ui_api": 1,
+  "author": "JASP Team",
+  "maintainer": "JASP Team <info@jasp-stats.org>",
+  "website": "jasp-stats.org",
+  "license": "GPL (>= 2)",
+  "description": "Example NEO Python module demonstrating 0-input dataset generation, 1-input sparse column and dataset outputs, and 2-input named-slot dataset joins.",
+  "analyses": [
+    "SimulateDataset",
+    "LinearResiduals",
+    "JoinDatasets"
+  ]
+}
