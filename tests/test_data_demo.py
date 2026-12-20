@@ -204,18 +204,19 @@ def test_data_demo_full_stack_live_orchestrator_e2e() -> None:
             worker_thread.start()
             assert registered.wait(timeout=10.0), "Python worker failed to register"
 
-            # 2. Frontend handshake
+            # 2. Frontend handshake (include auto-generated IPC frontend auth token if present)
+            hello_msg: dict[str, Any] = {
+                "v": 1,
+                "id": "hello-1",
+                "type": "hello",
+                "client_id": "demo-e2e",
+            }
+            if fe_ctrl_url.startswith("ipc://"):
+                fe_tok_path = Path(fe_ctrl_url.removeprefix("ipc://") + ".token")
+                if fe_tok_path.is_file():
+                    hello_msg["token"] = fe_tok_path.read_text(encoding="utf-8").strip()
             with pynng.Req0(dial=fe_ctrl_url, recv_timeout=5000, send_timeout=5000) as req:
-                req.send(
-                    pack_frame(
-                        {
-                            "v": 1,
-                            "id": "hello-1",
-                            "type": "hello",
-                            "client_id": "demo-e2e",
-                        }
-                    )
-                )
+                req.send(pack_frame(hello_msg))
                 ack, _ = unpack_frame(req.recv())
             assert ack.get("type") == "welcome"
             fe_chan_url = ack["channel_url"]
