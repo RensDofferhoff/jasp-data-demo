@@ -47,4 +47,18 @@ Description
 			{ name: "right", label: qsTr("Right dataset"), allColumns: true }
 		]
 	}
+
+	Separator{}
+
+	GroupTitle
+	{
+		title:	qsTr("Custom Plotting")
+		icon:	"data-demo.svg"
+	}
+	Analysis
+	{
+		title:			qsTr("Custom Plot Recipes")
+		func:			"CustomPlotsDemo"
+		requiresData:	false
+	}
 }

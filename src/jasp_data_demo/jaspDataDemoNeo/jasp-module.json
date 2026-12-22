@@ -15,6 +15,7 @@
   "analyses": [
     "SimulateDataset",
     "LinearResiduals",
-    "JoinDatasets"
+    "JoinDatasets",
+    "CustomPlotsDemo"
   ]
 }

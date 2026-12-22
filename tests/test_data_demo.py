@@ -21,6 +21,7 @@ from jasp.worker import pack_frame, run_worker, unpack_frame
 
 from jasp_data_demo import (
     MODULE,
+    custom_plots_demo,
     join_datasets,
     linear_residuals,
     simulate_dataset,
@@ -61,6 +62,35 @@ def test_module_contract_and_qml_options() -> None:
     assert simulate_dataset.__jasp_analysis__.input_mode == "none"
     assert linear_residuals.__jasp_analysis__.input_mode == "single"
     assert join_datasets.__jasp_analysis__.input_mode == "multi"
+    assert custom_plots_demo.__jasp_analysis__.input_mode == "none"
+
+
+def test_custom_plots_demo_unit(tmp_path: Path) -> None:
+    out = jasp.run_analysis(
+        custom_plots_demo,
+        None,
+        {"nPoints": 120, "correlation": 0.7, "seed": 9},
+        output_dir=tmp_path,
+    )
+    nodes = {n.id: n for n in out.document.nodes}
+    assert set(nodes) >= {"recipe_summary", "path_diagram", "density_heatmap", "fixed_badge"}
+
+    svg_node = nodes["path_diagram"]
+    assert isinstance(svg_node, jasp.CustomPlotNode)
+    assert svg_node.format == "svg"
+    assert svg_node.recipe is not None and svg_node.recipe.resizable is True
+    assert (tmp_path / svg_node.asset).read_text(encoding="utf-8").startswith("<svg")
+
+    png_node = nodes["density_heatmap"]
+    assert isinstance(png_node, jasp.CustomPlotNode)
+    assert png_node.format == "png"
+    assert png_node.recipe is not None and png_node.recipe.resizable is True
+    assert png_node.recipe.dataRefs is not None and "points" in png_node.recipe.dataRefs
+    assert (tmp_path / png_node.asset).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+
+    badge_node = nodes["fixed_badge"]
+    assert isinstance(badge_node, jasp.CustomPlotNode)
+    assert badge_node.recipe is not None and badge_node.recipe.resizable is False
 
 
 def test_simulate_dataset_unit() -> None:
@@ -504,6 +534,83 @@ def test_data_demo_full_stack_live_orchestrator_e2e() -> None:
                 lambda m: m.get("type") == "dataset_removed" and m.get("dataset_id") == ds_joined,
             )
             assert removed_ev["cause"]["work_id"] == "a3"
+
+            # 8. Live E2E CustomPlotsDemo + `plot_render` resize/300dpi/param re-render!
+            fe_chan.send(
+                pack_frame(
+                    {
+                        "v": 1,
+                        "id": "w-custom-plots",
+                        "type": "work",
+                        "work_id": "a4",
+                        "revision": 1,
+                        "dataset_ids": [],
+                        "kind": "analysis_ng",
+                        "payload": {
+                            "module": "jaspDataDemoNeo",
+                            "module_version": "0.1.0",
+                            "analysis": "CustomPlotsDemo",
+                            "options": {"nPoints": 150, "correlation": 0.6, "seed": 11},
+                        },
+                    }
+                )
+            )
+            cp_res, _ = _recv_until(
+                fe_chan,
+                lambda m: m.get("type") == "result"
+                and m.get("work_id") == "a4"
+                and m.get("status") in ("complete", "fatalError", "validationError"),
+            )
+            assert cp_res["status"] == "complete", f"CustomPlotsDemo failed: {cp_res}"
+            cp_results_dir = Path(cp_res["payload"]["results_dir"])
+            cp_nodes = {n["id"]: n for n in cp_res["payload"]["results"]["nodes"]}
+            heat_node = cp_nodes["density_heatmap"]
+            assert heat_node["format"] == "png"
+            assert (cp_results_dir / heat_node["asset"]).is_file()
+
+            # Re-render the PNG recipe via orchestrator `plot_render` at 600x420 @ 300 DPI + plasma palette!
+            fe_chan.send(
+                pack_frame(
+                    {
+                        "v": 1,
+                        "id": "w-pr-heat",
+                        "type": "work",
+                        "work_id": "plot-render-heat-1",
+                        "revision": 0,
+                        "dataset_ids": [],
+                        "kind": "plot_render",
+                        "payload": {
+                            "module": "jaspDataDemoNeo",
+                            "module_version": "0.1.0",
+                            "owner_work_id": "a4",
+                            "owner_revision": 1,
+                            "node_id": "density_heatmap",
+                            "recipe": heat_node["recipe"]["name"],
+                            "recipe_key": heat_node["recipe"]["key"],
+                            "args_ref": heat_node["recipe"]["argsRef"],
+                            "data_refs": heat_node["recipe"]["dataRefs"],
+                            "format": "png",
+                            "width": 600,
+                            "height": 420,
+                            "dpi": 300,
+                            "theme": {"mode": "dark"},
+                            "params": {"palette": "plasma", "bandwidth": 0.35, "show_points": False},
+                        },
+                    }
+                )
+            )
+            pr_res, _ = _recv_until(
+                fe_chan,
+                lambda m: m.get("type") == "result"
+                and m.get("work_id") == "plot-render-heat-1"
+                and m.get("status") in ("complete", "fatalError"),
+            )
+            assert pr_res["status"] == "complete", f"plot_render failed: {pr_res}"
+            rendered_rel = pr_res["payload"]["asset"]
+            assert rendered_rel.startswith("renders/")
+            rendered_file = Path(pr_res["payload"]["results_dir"]) / rendered_rel
+            assert rendered_file.is_file()
+            assert rendered_file.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
         finally:
             if fe_chan is not None:
                 fe_chan.close()
